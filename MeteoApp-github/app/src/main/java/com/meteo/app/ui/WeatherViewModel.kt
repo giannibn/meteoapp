@@ -1,11 +1,15 @@
 package com.meteo.app.ui
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.meteo.app.data.ApiClient
 import com.meteo.app.data.GeoResult
 import com.meteo.app.data.Place
+import com.meteo.app.data.Prefs
+import com.meteo.app.data.WeatherRepo
 import com.meteo.app.data.WeatherUiState
+import com.meteo.app.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,10 +18,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class WeatherViewModel : ViewModel() {
+enum class Screen { HOME, SETTINGS }
 
-    private val _uiState = MutableStateFlow<WeatherUiState>(WeatherUiState.Idle)
-    val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
+class WeatherViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val ctx: Application = app
+
+    private val _state = MutableStateFlow<WeatherUiState>(WeatherUiState.Idle)
+    val state: StateFlow<WeatherUiState> = _state.asStateFlow()
+
+    private val _screen = MutableStateFlow(Screen.HOME)
+    val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    private val _defaultPlace = MutableStateFlow(Prefs.place(app))
+    val defaultPlace: StateFlow<Place?> = _defaultPlace.asStateFlow()
 
     private val _suggestions = MutableStateFlow<List<GeoResult>>(emptyList())
     val suggestions: StateFlow<List<GeoResult>> = _suggestions.asStateFlow()
@@ -25,12 +39,67 @@ class WeatherViewModel : ViewModel() {
     private val _searching = MutableStateFlow(false)
     val searching: StateFlow<Boolean> = _searching.asStateFlow()
 
-    /** Chiamata ogni volta che l'utente sceglie un luogo (serve a ricordare l'ultima città). */
-    var onPlaceChosen: ((Place) -> Unit)? = null
-
     private var searchJob: Job? = null
     private var loadJob: Job? = null
-    private var currentPlace: Place? = null
+    private var lastLoad = 0L
+    private var started = false
+
+    /** Avvio: carica la località predefinita, oppure apre le Impostazioni al primo uso. */
+    fun start() {
+        if (started) return
+        started = true
+        val place = _defaultPlace.value
+        if (place == null) {
+            _screen.value = Screen.SETTINGS
+        } else {
+            // Mostra subito gli ultimi dati salvati, poi aggiorna.
+            val cached = Prefs.snapshot(ctx)
+            if (cached != null && cached.place.name == place.name) {
+                _state.value = WeatherUiState.Success(cached)
+            }
+            load(place, showLoading = cached == null)
+        }
+    }
+
+    fun refreshIfStale() {
+        val place = _defaultPlace.value ?: return
+        if (System.currentTimeMillis() - lastLoad > 15 * 60 * 1000L) load(place, showLoading = false)
+    }
+
+    fun reload() {
+        val place = _defaultPlace.value ?: return
+        load(place, showLoading = true)
+    }
+
+    private fun load(place: Place, showLoading: Boolean) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (showLoading) _state.value = WeatherUiState.Loading
+            try {
+                val snap = WeatherRepo.fetch(ctx, place)
+                lastLoad = System.currentTimeMillis()
+                _state.value = WeatherUiState.Success(snap)
+                WidgetUpdater.renderAll(ctx, snap)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_state.value !is WeatherUiState.Success) {
+                    _state.value = WeatherUiState.Error(
+                        "Impossibile caricare le previsioni.\nControlla la connessione e riprova."
+                    )
+                }
+            }
+        }
+    }
+
+    // ── Impostazioni ─────────────────────────────────────────────────────────
+
+    fun openSettings() { _screen.value = Screen.SETTINGS }
+
+    fun closeSettings() {
+        _suggestions.value = emptyList()
+        _screen.value = Screen.HOME
+    }
 
     /** Ricerca con attesa di 350 ms dopo l'ultima lettera digitata. */
     fun onQueryChanged(query: String) {
@@ -56,31 +125,16 @@ class WeatherViewModel : ViewModel() {
         }
     }
 
-    fun loadPlace(place: Place) {
-        currentPlace = place
+    /** La città scelta diventa la località predefinita (app e widget). */
+    fun setDefaultPlace(place: Place) {
+        Prefs.savePlace(ctx, place)
+        _defaultPlace.value = place
         _suggestions.value = emptyList()
-        onPlaceChosen?.invoke(place)
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _uiState.value = WeatherUiState.Loading
-            try {
-                val data = ApiClient.forecast.forecast(place.lat, place.lon)
-                _uiState.value = WeatherUiState.Success(place, data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.value = WeatherUiState.Error(
-                    "Impossibile caricare le previsioni.\nControlla la connessione e riprova."
-                )
-            }
-        }
+        _screen.value = Screen.HOME
+        load(place, showLoading = true)
     }
 
-    fun retry() {
-        currentPlace?.let { loadPlace(it) }
-    }
-
-    fun clearSuggestions() {
-        _suggestions.value = emptyList()
+    fun refreshWidgets() {
+        WidgetUpdater.refresh(ctx)
     }
 }
