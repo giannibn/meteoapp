@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,9 @@ fun HomeScreen(vm: WeatherViewModel) {
             title = place?.name ?: "Meteo",
             subtitle = place?.sub ?: "",
             trailing = "⚙️",
-            onTrailing = { vm.openSettings() }
+            onTrailing = { vm.openSettings() },
+            secondary = "🔄",
+            onSecondary = { vm.reload() }
         )
         when (val s = state) {
             is WeatherUiState.Success -> {
@@ -129,30 +132,40 @@ fun TodayTab(snap: Snapshot) {
     val nowIdx = w.nowIndex()
     val cond = condition(c.weatherCode, c.isDay == 1)
 
-    // Intestazione meteo attuale
-    Box(
+    // Intestazione meteo attuale: lo sfondo cambia con il tempo e con giorno/notte
+    val colors = heroColors(c.weatherCode, c.isDay == 1)
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Brush.verticalGradient(listOf(MeteoColors.Blue, MeteoColors.BlueLight)))
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(colors.first, colors.second)))
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(cond.emoji, fontSize = 62.sp)
+            Text(cond.emoji, fontSize = 64.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(degrees(c.temperature), color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold)
+                Text(degrees(c.temperature), color = Color.White, fontSize = 58.sp, fontWeight = FontWeight.Bold)
                 Text(cond.label, color = Color.White, fontSize = 16.sp)
-                Text("Percepita ${degrees(c.feelsLike)}", color = Color(0xFFCFE1F7), fontSize = 13.sp)
+                Text("Percepita ${degrees(c.feelsLike)}", color = Color(0xFFE3EEFB), fontSize = 13.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("MAX", color = Color(0xFFCFE1F7), fontSize = 11.sp)
-                Text(degrees(d.max(0)), color = Color(0xFFFFC078), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("MAX", color = Color(0xFFE3EEFB), fontSize = 11.sp)
+                Text(degrees(d.max(0)), color = Color(0xFFFFD08A), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                Text("MIN", color = Color(0xFFCFE1F7), fontSize = 11.sp)
-                Text(degrees(d.min(0)), color = Color(0xFFA5D8FF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("MIN", color = Color(0xFFE3EEFB), fontSize = 11.sp)
+                Text(degrees(d.min(0)), color = Color(0xFFBFE3FF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x40FFFFFF)))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("💧 ${c.humidity}%", color = Color.White, fontSize = 13.sp)
+            Text("🌧 ${d.prob(0) ?: 0}%", color = Color.White, fontSize = 13.sp)
+            Text("💨 ${number(c.windSpeed)} km/h", color = Color.White, fontSize = 13.sp)
+            Text("☁️ ${c.cloudCover ?: 0}%", color = Color.White, fontSize = 13.sp)
         }
     }
 
@@ -166,23 +179,15 @@ fun TodayTab(snap: Snapshot) {
         )
     }
 
-    Panel("Prossime ore") {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp, horizontal = 4.dp)) {
-            for (k in 1..12) {
-                val i = nowIdx + k
-                if (i >= h.time.size) break
-                val hc = condition(h.code(i), h.day(i))
-                Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${hourOf(h.time[i])}:00", color = MeteoColors.Muted, fontSize = 12.sp)
-                    Text(hc.emoji, fontSize = 24.sp)
-                    Text(degrees(h.temp(i)), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(
-                        h.prob(i)?.let { "$it%" } ?: "",
-                        color = MeteoColors.Rain,
-                        fontSize = 11.sp
-                    )
-                }
-            }
+    Panel("Prossime 24 ore") {
+        val idxs = (1..24).map { nowIdx + it }.filter { it < h.time.size }
+        Box(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            HourlyChart(
+                hours = idxs.map { String.format("%02d:00", hourOf(h.time[it])) },
+                emojis = idxs.map { condition(h.code(it), h.day(it)).emoji },
+                temps = idxs.map { h.temp(it) },
+                probs = idxs.map { h.prob(it) }
+            )
         }
     }
 
@@ -226,6 +231,21 @@ fun TodayTab(snap: Snapshot) {
         val rise = d.rise(0)
         val set = d.set(0)
         val moon = moonPhase(LocalDate.parse(d.time[0]))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("🌅 ${clock(rise)}", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("${clock(set)} 🌇", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MeteoColors.Line)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(sunFraction(c.time, rise, set))
+                        .fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(MeteoColors.Accent, MeteoColors.Max)))
+                )
+            }
+        }
         StatRow("Alba", clock(rise))
         StatRow("Tramonto", clock(set), shaded = true)
         StatRow("Ore di luce", daylight(rise, set))
@@ -267,6 +287,14 @@ fun TodayTab(snap: Snapshot) {
     }
 }
 
+private fun sunFraction(now: String, rise: String?, set: String?): Float = try {
+    val total = Duration.between(LocalDateTime.parse(rise), LocalDateTime.parse(set)).toMinutes().toFloat()
+    val done = Duration.between(LocalDateTime.parse(rise), LocalDateTime.parse(now)).toMinutes().toFloat()
+    (done / total).coerceIn(0f, 1f)
+} catch (e: Exception) {
+    0f
+}
+
 private fun daylight(rise: String?, set: String?): String = try {
     val m = Duration.between(LocalDateTime.parse(rise), LocalDateTime.parse(set)).toMinutes()
     "${m / 60} h ${String.format("%02d", m % 60)} min"
@@ -297,6 +325,18 @@ fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
+    }
+
+    Panel("Andamento della giornata") {
+        val idxs = (0 until 24).map { dayIdx * 24 + it }.filter { it < h.time.size }
+        Box(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            HourlyChart(
+                hours = idxs.map { String.format("%02d:00", hourOf(h.time[it])) },
+                emojis = idxs.map { condition(h.code(it), h.day(it)).emoji },
+                temps = idxs.map { h.temp(it) },
+                probs = idxs.map { h.prob(it) }
+            )
+        }
     }
 
     Panel("Riepilogo del giorno") {
@@ -349,12 +389,19 @@ fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
                     MeteoColors.Rain,
                     12
                 )
-                Cell(
-                    "${h.dir(i)?.let { compass(it) } ?: ""} ${windShort(h.wind(i))}",
-                    1.9f,
-                    MeteoColors.Ink,
-                    12
-                )
+                Row(
+                    Modifier.weight(1.9f),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WindArrow(h.dir(i), 13)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "${h.dir(i)?.let { compass(it) } ?: ""} ${windShort(h.wind(i))}",
+                        fontSize = 12.sp,
+                        color = MeteoColors.Ink
+                    )
+                }
             }
         }
     }
@@ -365,17 +412,9 @@ fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
 @Composable
 fun DaysTab(snap: Snapshot, onPick: (Int) -> Unit) {
     val d = snap.data.daily
+    val gMin = d.tempMin.filterNotNull().minOrNull() ?: 0.0
+    val gMax = d.tempMax.filterNotNull().maxOrNull() ?: 0.0
     Panel("Prossimi ${d.time.size} giorni") {
-        Row(
-            Modifier.fillMaxWidth().background(Color(0xFFF4F8FD)).padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            Cell("Giorno", 1.2f, MeteoColors.Muted, 11, true, TextAlign.Start)
-            Cell("Meteo", 1.5f, MeteoColors.Muted, 11, true, TextAlign.Start)
-            Cell("Min", 0.8f, MeteoColors.Min, 11, true)
-            Cell("Max", 0.8f, MeteoColors.Max, 11, true)
-            Cell("Pioggia", 1f, MeteoColors.Muted, 11, true)
-            Cell("km/h·m/s", 1.3f, MeteoColors.Muted, 10, true)
-        }
         for (i in d.time.indices) {
             val dc = condition(d.code(i))
             Row(
@@ -383,10 +422,10 @@ fun DaysTab(snap: Snapshot, onPick: (Int) -> Unit) {
                     .fillMaxWidth()
                     .background(if (i % 2 == 1) Color(0xFFF9FBFE) else Color.White)
                     .clickable { onPick(i) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1.2f)) {
+                Column(Modifier.width(60.dp)) {
                     Text(
                         if (i == 0) "Oggi" else if (i == 1) "Domani" else dowShort(d.time[i]),
                         fontWeight = FontWeight.Bold,
@@ -394,21 +433,39 @@ fun DaysTab(snap: Snapshot, onPick: (Int) -> Unit) {
                     )
                     Text(dayDate(d.time[i]), color = MeteoColors.Muted, fontSize = 11.sp)
                 }
-                Row(Modifier.weight(1.5f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(dc.emoji, fontSize = 24.sp)
-                    Spacer(Modifier.width(4.dp))
-                    Text(dc.label, fontSize = 11.sp, lineHeight = 13.sp, color = MeteoColors.Muted, modifier = Modifier.weight(1f))
+                Text(dc.emoji, Modifier.width(40.dp), fontSize = 26.sp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            degrees(d.min(i)),
+                            Modifier.width(34.dp),
+                            color = MeteoColors.Min,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.End
+                        )
+                        Box(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                            RangeBar(d.min(i), d.max(i), gMin, gMax, Modifier.fillMaxWidth())
+                        }
+                        Text(
+                            degrees(d.max(i)),
+                            Modifier.width(34.dp),
+                            color = MeteoColors.Max,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    Text(dc.label, color = MeteoColors.Muted, fontSize = 11.sp, maxLines = 1)
                 }
-                Cell(degrees(d.min(i)), 0.8f, MeteoColors.Min, 15, true)
-                Cell(degrees(d.max(i)), 0.8f, MeteoColors.Max, 15, true)
-                val prob = d.prob(i)
-                Cell(if (prob != null) "$prob%" else "--", 1f, MeteoColors.Rain, 12)
-                Cell(windShort(d.wind(i)), 1.3f, MeteoColors.Ink, 11)
+                Column(Modifier.width(64.dp), horizontalAlignment = Alignment.End) {
+                    Text("💧 ${d.prob(i) ?: 0}%", color = MeteoColors.Rain, fontSize = 12.sp)
+                    Text(windShort(d.wind(i)), color = MeteoColors.Muted, fontSize = 11.sp)
+                }
             }
         }
     }
     Text(
-        "Tocca un giorno per vedere il dettaglio ora per ora. Le previsioni oltre i 7 giorni sono meno affidabili.",
+        "Tocca un giorno per il dettaglio ora per ora. Vento in km/h · m/s. Le previsioni oltre i 7 giorni sono meno affidabili.",
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         color = MeteoColors.Muted,
         fontSize = 12.sp

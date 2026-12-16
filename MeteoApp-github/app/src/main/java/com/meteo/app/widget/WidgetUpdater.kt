@@ -66,9 +66,18 @@ object WidgetUpdater {
         val app = ctx.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
         for (cls in providers) {
-            val ids = mgr.getAppWidgetIds(ComponentName(app, cls))
-            if (ids.isEmpty()) continue
-            mgr.updateAppWidget(ids, build(app, cls, snap))
+            try {
+                val ids = mgr.getAppWidgetIds(ComponentName(app, cls))
+                if (ids.isEmpty()) continue
+                val views = try {
+                    build(app, cls, snap)
+                } catch (e: Exception) {
+                    build(app, cls, null)
+                }
+                mgr.updateAppWidget(ids, views)
+            } catch (e: Exception) {
+                // un widget con problemi non blocca gli altri
+            }
         }
     }
 
@@ -78,6 +87,15 @@ object WidgetUpdater {
     private fun RemoteViews.put(ctx: Context, name: String, value: String) {
         val i = id(ctx, name)
         if (i != 0) setTextViewText(i, value)
+    }
+
+    /** Sfondo del widget in base al tempo, come nell'app. */
+    private fun backgroundFor(code: Int, isDay: Boolean): Int = when {
+        !isDay -> R.drawable.widget_bg_night
+        code in 0..2 -> R.drawable.widget_bg
+        code in 95..99 -> R.drawable.widget_bg_storm
+        code in 51..67 || code in 80..82 -> R.drawable.widget_bg_rain
+        else -> R.drawable.widget_bg_cloud
     }
 
     private fun build(ctx: Context, cls: Class<*>, snap: Snapshot?): RemoteViews {
@@ -113,6 +131,7 @@ object WidgetUpdater {
         val h = w.hourly
         val cond = condition(c.weatherCode, c.isDay == 1)
 
+        v.setInt(R.id.w_root, "setBackgroundResource", backgroundFor(c.weatherCode, c.isDay == 1))
         v.put(ctx, "w_city", snap.place.name)
         v.put(ctx, "w_icon", cond.emoji)
         v.put(ctx, "w_temp", degrees(c.temperature))

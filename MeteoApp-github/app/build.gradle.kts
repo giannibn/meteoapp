@@ -11,13 +11,27 @@ android {
         applicationId = "com.meteo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.1"
     }
 
+    // Chiave di firma fissa (inclusa nel progetto): gli aggiornamenti si installano
+    // sopra la versione precedente senza disinstallare. Uso personale.
+    signingConfigs {
+        create("meteo") {
+            storeFile = file("meteoapp.keystore")
+            storePassword = "meteoapp123"
+            keyAlias = "meteoapp"
+            keyPassword = "meteoapp123"
+        }
+    }
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("meteo")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("meteo")
         }
     }
     compileOptions {
