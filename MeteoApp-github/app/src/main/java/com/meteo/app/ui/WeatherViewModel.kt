@@ -33,6 +33,9 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     private val _defaultPlace = MutableStateFlow(Prefs.place(app))
     val defaultPlace: StateFlow<Place?> = _defaultPlace.asStateFlow()
 
+    private val _hourStep = MutableStateFlow(Prefs.hourStep(app))
+    val hourStep: StateFlow<Int> = _hourStep.asStateFlow()
+
     private val _suggestions = MutableStateFlow<List<GeoResult>>(emptyList())
     val suggestions: StateFlow<List<GeoResult>> = _suggestions.asStateFlow()
 
@@ -132,6 +135,12 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         _suggestions.value = emptyList()
         _screen.value = Screen.HOME
         load(place, showLoading = true)
+    }
+
+    fun setHourStep(step: Int) {
+        Prefs.setHourStep(ctx, step)
+        _hourStep.value = if (step == 3) 3 else 1
+        WidgetUpdater.renderAll(ctx, Prefs.snapshot(ctx))
     }
 
     fun refreshWidgets() {

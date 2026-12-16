@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,10 +38,19 @@ fun SettingsScreen(vm: WeatherViewModel) {
     BackHandler { vm.closeSettings() }
 
     val place by vm.defaultPlace.collectAsState()
+    val hs by vm.hourStep.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
     val searching by vm.searching.collectAsState()
     var query by remember { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    val appCtx = LocalContext.current
+    val version = remember {
+        try {
+            appCtx.packageManager.getPackageInfo(appCtx.packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(MeteoColors.Bg)) {
         AppBar(
@@ -104,12 +114,23 @@ fun SettingsScreen(vm: WeatherViewModel) {
                 }
             }
 
+            Panel("Previsioni orarie") {
+                StepChips(hs) { vm.setHourStep(it) }
+                Text(
+                    "Vale per l'app e per i widget: un valore ogni ora oppure ogni 3 ore.",
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    color = MeteoColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
+
             Panel("Widget") {
                 Column(Modifier.padding(12.dp)) {
                     Text(
                         "Tieni premuto sulla schermata Home, scegli Widget e cerca «MeteoApp». " +
                             "Sono disponibili: Ora (piccolo), Oggi con prossime ore, Settimana e Completo. " +
-                            "Mostrano la località predefinita e si aggiornano ogni 30 minuti circa.",
+                            "Mostrano la località predefinita e si aggiornano ogni 30 minuti circa. " +
+                            "Per cambiare dimensione tieni premuto sul widget e trascina i bordi: più spazio, più ore e giorni.",
                         fontSize = 13.sp,
                         lineHeight = 19.sp
                     )
@@ -120,7 +141,7 @@ fun SettingsScreen(vm: WeatherViewModel) {
 
             Panel("Informazioni") {
                 Text(
-                    "MeteoApp 2.0 · software libero (licenza MIT)\n" +
+                    "MeteoApp $version · software libero (licenza MIT)\n" +
                         "Previsioni: Open-Meteo.com (CC BY 4.0)\n" +
                         "Qualità dell'aria: CAMS / Copernicus tramite Open-Meteo\n" +
                         "Radar: RainViewer · Mappa vento: Windy",

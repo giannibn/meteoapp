@@ -102,6 +102,13 @@ object Prefs {
             .apply()
     }
 
+    /** Passo delle previsioni orarie: 1 = ogni ora, 3 = ogni 3 ore. */
+    fun hourStep(c: Context): Int = if (sp(c).getInt("hourStep", 1) == 3) 3 else 1
+
+    fun setHourStep(c: Context, step: Int) {
+        sp(c).edit().putInt("hourStep", if (step == 3) 3 else 1).apply()
+    }
+
     fun saveSnapshot(c: Context, s: Snapshot) {
         sp(c).edit().putString("snapshot", gson.toJson(s)).apply()
     }

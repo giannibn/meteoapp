@@ -347,3 +347,13 @@ fun HourlyChart(
         }
     }
 }
+
+
+/** Scelta del passo delle previsioni orarie: ogni ora o ogni 3 ore. */
+@Composable
+fun StepChips(step: Int, onStep: (Int) -> Unit) {
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Chip("Ogni ora", step == 1) { onStep(1) }
+        Chip("Ogni 3 ore", step == 3) { onStep(3) }
+    }
+}

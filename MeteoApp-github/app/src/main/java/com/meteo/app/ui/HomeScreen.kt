@@ -66,6 +66,7 @@ import java.util.Date
 fun HomeScreen(vm: WeatherViewModel) {
     val state by vm.state.collectAsState()
     val place by vm.defaultPlace.collectAsState()
+    val hs by vm.hourStep.collectAsState()
     var tab by rememberSaveable { mutableStateOf(0) }
     var day by rememberSaveable { mutableStateOf(0) }
 
@@ -85,8 +86,8 @@ fun HomeScreen(vm: WeatherViewModel) {
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 5.dp)
                 ) {
                     when (tab) {
-                        0 -> TodayTab(s.snap)
-                        1 -> HourlyTab(s.snap, day) { day = it }
+                        0 -> TodayTab(s.snap, hs) { vm.setHourStep(it) }
+                        1 -> HourlyTab(s.snap, day, hs, { vm.setHourStep(it) }) { day = it }
                         else -> DaysTab(s.snap) { day = it; tab = 1 }
                     }
                     Footer(s.snap)
@@ -124,7 +125,7 @@ private val SLOTS = listOf(
 )
 
 @Composable
-fun TodayTab(snap: Snapshot) {
+fun TodayTab(snap: Snapshot, hs: Int, onStep: (Int) -> Unit) {
     val w = snap.data
     val c = w.current
     val d = w.daily
@@ -180,13 +181,15 @@ fun TodayTab(snap: Snapshot) {
     }
 
     Panel("Prossime 24 ore") {
-        val idxs = (1..24).map { nowIdx + it }.filter { it < h.time.size }
+        StepChips(hs, onStep)
+        val idxs = (1..24).filter { it % hs == 0 }.map { nowIdx + it }.filter { it < h.time.size }
         Box(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             HourlyChart(
                 hours = idxs.map { String.format("%02d:00", hourOf(h.time[it])) },
                 emojis = idxs.map { condition(h.code(it), h.day(it)).emoji },
                 temps = idxs.map { h.temp(it) },
-                probs = idxs.map { h.prob(it) }
+                probs = idxs.map { h.prob(it) },
+                colW = if (hs == 3) 84 else 56
             )
         }
     }
@@ -305,7 +308,7 @@ private fun daylight(rise: String?, set: String?): String = try {
 // ── Scheda ORA PER ORA ───────────────────────────────────────────────────────
 
 @Composable
-fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
+fun HourlyTab(snap: Snapshot, day: Int, hs: Int, onStep: (Int) -> Unit, onDay: (Int) -> Unit) {
     val w = snap.data
     val d = w.daily
     val h = w.hourly
@@ -328,13 +331,15 @@ fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
     }
 
     Panel("Andamento della giornata") {
-        val idxs = (0 until 24).map { dayIdx * 24 + it }.filter { it < h.time.size }
+        StepChips(hs, onStep)
+        val idxs = (0 until 24 step hs).map { dayIdx * 24 + it }.filter { it < h.time.size }
         Box(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             HourlyChart(
                 hours = idxs.map { String.format("%02d:00", hourOf(h.time[it])) },
                 emojis = idxs.map { condition(h.code(it), h.day(it)).emoji },
                 temps = idxs.map { h.temp(it) },
-                probs = idxs.map { h.prob(it) }
+                probs = idxs.map { h.prob(it) },
+                colW = if (hs == 3) 84 else 56
             )
         }
     }
@@ -360,7 +365,7 @@ fun HourlyTab(snap: Snapshot, day: Int, onDay: (Int) -> Unit) {
             Cell("Pioggia", 1.4f, MeteoColors.Muted, 11, true)
             Cell("Vento km/h · m/s", 1.9f, MeteoColors.Muted, 11, true)
         }
-        for (hr in 0 until 24) {
+        for (hr in 0 until 24 step hs) {
             val i = dayIdx * 24 + hr
             if (i >= h.time.size) break
             val isNow = i == nowIdx

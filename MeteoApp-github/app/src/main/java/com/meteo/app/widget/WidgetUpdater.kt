@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.meteo.app.MainActivity
 import com.meteo.app.R
@@ -21,11 +23,22 @@ import com.meteo.app.data.nowIndex
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 
-// Widget per la schermata Home. Mostrano sempre la località predefinita scelta nelle Impostazioni.
+// Widget per la schermata Home. Mostrano sempre la località predefinita scelta nelle Impostazioni
+// e adattano il contenuto alla dimensione che scegli ridimensionandoli.
 
 open class BaseWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         WidgetUpdater.refresh(context, goAsync())
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        // Ridimensionamento: ridisegna con i dati già salvati, senza rete.
+        WidgetUpdater.renderAll(context, Prefs.snapshot(context))
     }
 }
 
@@ -68,15 +81,25 @@ object WidgetUpdater {
         for (cls in providers) {
             try {
                 val ids = mgr.getAppWidgetIds(ComponentName(app, cls))
-                if (ids.isEmpty()) continue
-                val views = try {
-                    build(app, cls, snap)
-                } catch (e: Exception) {
-                    build(app, cls, null)
+                for (id in ids) {
+                    try {
+                        val opts = mgr.getAppWidgetOptions(id)
+                        val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                        val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                        val wDp = if (w > 0) w else 250
+                        val hDp = if (h > 0) h else 140
+                        val views = try {
+                            build(app, cls, snap, wDp, hDp)
+                        } catch (e: Exception) {
+                            build(app, cls, null, wDp, hDp)
+                        }
+                        mgr.updateAppWidget(id, views)
+                    } catch (e: Exception) {
+                        // un widget con problemi non blocca gli altri
+                    }
                 }
-                mgr.updateAppWidget(ids, views)
             } catch (e: Exception) {
-                // un widget con problemi non blocca gli altri
+                // idem
             }
         }
     }
@@ -89,6 +112,11 @@ object WidgetUpdater {
         if (i != 0) setTextViewText(i, value)
     }
 
+    private fun RemoteViews.show(ctx: Context, name: String, visible: Boolean) {
+        val i = id(ctx, name)
+        if (i != 0) setViewVisibility(i, if (visible) View.VISIBLE else View.GONE)
+    }
+
     /** Sfondo del widget in base al tempo, come nell'app. */
     private fun backgroundFor(code: Int, isDay: Boolean): Int = when {
         !isDay -> R.drawable.widget_bg_night
@@ -98,7 +126,10 @@ object WidgetUpdater {
         else -> R.drawable.widget_bg_cloud
     }
 
-    private fun build(ctx: Context, cls: Class<*>, snap: Snapshot?): RemoteViews {
+    private fun fit(sizeDp: Int, perDp: Int, min: Int, max: Int): Int =
+        ((sizeDp - 24) / perDp).coerceIn(min, max)
+
+    private fun build(ctx: Context, cls: Class<*>, snap: Snapshot?, wDp: Int, hDp: Int): RemoteViews {
         val kind = when (cls) {
             NowWidget::class.java -> 0
             TodayWidget::class.java -> 1
@@ -119,6 +150,46 @@ object WidgetUpdater {
         )
         v.setOnClickPendingIntent(R.id.w_root, open)
 
+        // Quanti elementi mostrare, in base alla dimensione scelta
+        val hourCount = fit(wDp, 50, 2, 6)
+        val dayCount = fit(wDp, 44, 3, 7)
+        val showHours = when (kind) {
+            1 -> hDp >= 100
+            3 -> hDp >= 190
+            else -> false
+        }
+        val dayRows = if (kind == 3) {
+            ((hDp - 24 - 56 - (if (showHours) 79 else 0)) / 34).coerceIn(0, 5)
+        } else {
+            0
+        }
+        val showDays = kind == 2 && hDp >= 100
+        val showMinMax = kind != 0 && hDp >= 100
+
+        if (kind != 0) {
+            v.show(ctx, "w_minmax", showMinMax)
+            if (kind == 1) {
+                v.show(ctx, "w_hours", showHours)
+                v.show(ctx, "dv1", showHours)
+            }
+            if (kind == 2) {
+                v.show(ctx, "w_days", showDays)
+                v.show(ctx, "dv1", showDays)
+            }
+            if (kind == 3) {
+                v.show(ctx, "w_hours", showHours)
+                v.show(ctx, "dv1", showHours)
+                v.show(ctx, "dv2", dayRows > 0)
+                for (k in 0 until 5) v.show(ctx, "rc$k", k < dayRows)
+            }
+            if (kind == 1 || kind == 3) {
+                for (k in 0 until 6) v.show(ctx, "hc$k", k < hourCount)
+            }
+            if (kind == 2) {
+                for (k in 0 until 7) v.show(ctx, "dc$k", k < dayCount)
+            }
+        }
+
         if (snap == null) {
             v.put(ctx, "w_city", "Scegli la località")
             v.put(ctx, "w_cond", "Apri l'app › Impostazioni")
@@ -138,11 +209,12 @@ object WidgetUpdater {
         v.put(ctx, "w_cond", cond.label)
         v.put(ctx, "w_minmax", "Min ${degrees(d.min(0))}  ·  Max ${degrees(d.max(0))}")
 
-        // Prossime 6 ore (widget Oggi e Completo)
-        if (kind == 1 || kind == 3) {
-            val start = w.nowIndex() + 1
-            for (k in 0 until 6) {
-                val i = start + k
+        // Previsioni orarie ogni 1 o ogni 3 ore (scelta nelle Impostazioni)
+        if (showHours && (kind == 1 || kind == 3)) {
+            val step = Prefs.hourStep(ctx)
+            val now = w.nowIndex()
+            for (k in 0 until hourCount) {
+                val i = now + step * (k + 1)
                 if (i >= h.time.size) break
                 val hc = condition(h.code(i), h.day(i))
                 v.put(ctx, "h${k}_time", "${hourOf(h.time[i])}h")
@@ -151,7 +223,7 @@ object WidgetUpdater {
             }
         }
 
-        // Settimana: 7 colonne
+        // Settimana: giorni visibili in base alla larghezza
         if (kind == 2) {
             for (k in 0 until 7) {
                 if (k >= d.time.size) break
@@ -162,7 +234,7 @@ object WidgetUpdater {
             }
         }
 
-        // Completo: 5 righe giornaliere
+        // Completo: righe giornaliere in base all'altezza
         if (kind == 3) {
             for (k in 0 until 5) {
                 if (k >= d.time.size) break
