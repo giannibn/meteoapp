@@ -15,8 +15,6 @@ import kotlin.math.sin
 object WeatherArt {
 
     private val cache = HashMap<String, Bitmap>()
-    private var CLOUD = CLOUD_W
-    private var CLOUD_GREY = CLOUD_GREY_W
 
     private const val SUN = 0xFFFFC233.toInt()
     private const val SUN_GLOW = 0x40FFC233
@@ -25,6 +23,9 @@ object WeatherArt {
     private const val CLOUD_GREY_W = 0xFFC3CEDC.toInt()
     private const val CLOUD_L = 0xFFB4C4D9.toInt()
     private const val CLOUD_GREY_L = 0xFF8497B3.toInt()
+    private var CLOUD = CLOUD_W
+    private var CLOUD_GREY = CLOUD_GREY_W
+
     private const val CLOUD_DARK = 0xFF7D8BA3.toInt()
     private const val DROP = 0xFF5BB5FF.toInt()
     private const val BOLT = 0xFFFFD43B.toInt()
