@@ -11,8 +11,8 @@ android {
         applicationId = "com.meteo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "3.1"
+        versionCode = 9
+        versionName = "3.3"
     }
 
     // Chiave di firma fissa (inclusa nel progetto): gli aggiornamenti si installano

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -752,53 +753,79 @@ fun HourlyTab(snap: Snapshot, day: Int, hs: Int, onStep: (Int) -> Unit, onDay: (
 
 // ── Scheda RADAR ─────────────────────────────────────────────────────────────
 
+/** Livelli della scheda Radar: "live" è il radar con animazione (mappa propria), gli altri sono mappe Windy. */
 private val OVERLAYS = listOf(
-    "radar" to "Radar",
+    "live" to "Radar live",
+    "radar" to "Radar + fulmini",
     "rain" to "Pioggia",
     "wind" to "Vento",
+    "gust" to "Raffiche",
     "temp" to "Temperatura",
     "clouds" to "Nuvole",
-    "waves" to "Onde"
+    "snowcover" to "Neve al suolo",
+    "waves" to "Onde",
+    "sst" to "Temp. mare",
+    "currents" to "Correnti"
 )
 
-private fun windyUrl(lat: Double, lon: Double, overlay: String): String =
+private val MODELS = listOf("ecmwf" to "ECMWF", "icon" to "ICON", "gfs" to "GFS")
+private val LEVELS = listOf("surface" to "Suolo", "850h" to "1500 m", "700h" to "3000 m", "500h" to "5500 m")
+
+private fun windyUrl(lat: Double, lon: Double, overlay: String, model: String, level: String, isobars: Boolean): String =
     "https://embed.windy.com/embed2.html?lat=$lat&lon=$lon&detailLat=$lat&detailLon=$lon" +
-        "&zoom=7&level=surface&overlay=$overlay&menu=&message=true&marker=true&calendar=now" +
-        "&pressure=&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
+        "&zoom=7&level=$level&overlay=$overlay&product=$model&menu=true&message=true&marker=true&calendar=now" +
+        "&pressure=${if (isobars) "true" else ""}&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
 
 @Composable
 fun RadarTab(snap: Snapshot) {
-    var overlay by rememberSaveable { mutableStateOf("radar") }
+    var overlay by rememberSaveable { mutableStateOf("live") }
+    var model by rememberSaveable { mutableStateOf("ecmwf") }
+    var level by rememberSaveable { mutableStateOf("surface") }
+    var isobars by rememberSaveable { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val lat = snap.place.lat
     val lon = snap.place.lon
+    val live = overlay == "live"
+    val levelOk = overlay == "wind" || overlay == "temp"
+    val modelOk = !live && overlay != "radar" && overlay != "waves" && overlay != "sst" && overlay != "currents"
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in OVERLAYS.chunked(3)) {
-                Row {
-                    for (o in row) Chip(o.second, overlay == o.first) { overlay = o.first }
-                }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            for (o in OVERLAYS) Chip(o.second, overlay == o.first) { overlay = o.first }
+        }
+        if (!live) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                Chip("Isobare", isobars) { isobars = !isobars }
+                if (modelOk) for (m in MODELS) Chip(m.second, model == m.first) { model = m.first }
+                if (levelOk) for (l in LEVELS) Chip(l.second, level == l.first) { level = l.first }
             }
         }
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFFCBD8E8))
+                .background(Color(0xFF1B2838))
         ) {
-            MapView(windyUrl(lat, lon, overlay), Modifier.fillMaxSize())
+            if (live) {
+                MapView("live", Modifier.fillMaxSize(), html = RadarHtml.page(lat, lon))
+            } else {
+                MapView(
+                    windyUrl(lat, lon, overlay, if (modelOk) model else "ecmwf", if (levelOk) level else "surface", isobars),
+                    Modifier.fillMaxSize()
+                )
+            }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = {
+                    val ov = if (live) "radar" else overlay
                     try {
-                        uri.openUri("https://www.windy.com/$lat/$lon?$overlay,$lat,$lon,7")
+                        uri.openUri("https://www.windy.com/$lat/$lon?$ov,$lat,$lon,7")
                     } catch (e: Exception) {
                     }
                 },
@@ -815,7 +842,8 @@ fun RadarTab(snap: Snapshot) {
             ) { Text("RainViewer", fontSize = 12.sp, maxLines = 1) }
         }
         Text(
-            "Qui il dito muove la mappa: per cambiare scheda tocca i nomi in alto. Serve la connessione.",
+            if (live) "Radar delle ultime 2 ore (RainViewer). Muovi la mappa con il dito; per cambiare scheda tocca la barra in basso."
+            else "Mappe Windy: il dito muove la mappa; con la barra in basso cambi scheda. Serve la connessione.",
             Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
             color = Color(0xFFEAF2FC),
             fontSize = 11.sp
