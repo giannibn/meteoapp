@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -66,6 +67,42 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_full_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DetailWidget"
+            android:exported="true"
+            android:label="@string/widget_detail">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_detail_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ChartWidget"
+            android:exported="true"
+            android:label="@string/widget_chart">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_chart_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RainWidget"
+            android:exported="true"
+            android:label="@string/widget_rain">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_rain_info" />
         </receiver>
     </application>
 

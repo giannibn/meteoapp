@@ -29,7 +29,14 @@ data class GeoResult(
 data class WeatherResponse(
     val current: CurrentWeather,
     val hourly: HourlyWeather,
-    val daily: DailyWeather
+    val daily: DailyWeather,
+    @SerializedName("minutely_15") val minutely: Minutely15?
+)
+
+/** Precipitazioni a passi di 15 minuti (breve termine). */
+data class Minutely15(
+    val time: List<String>?,
+    val precipitation: List<Double?>?
 )
 
 data class CurrentWeather(
@@ -44,7 +51,9 @@ data class CurrentWeather(
     @SerializedName("pressure_msl") val pressure: Double?,
     @SerializedName("wind_gusts_10m") val gusts: Double?,
     @SerializedName("cloud_cover") val cloudCover: Int?,
-    val precipitation: Double?
+    val precipitation: Double?,
+    @SerializedName("dew_point_2m") val dewPoint: Double?,
+    val visibility: Double?
 )
 
 data class HourlyWeather(
@@ -112,7 +121,24 @@ data class AirCurrent(
     val pm10: Double?,
     @SerializedName("pm2_5") val pm25: Double?,
     val ozone: Double?,
-    @SerializedName("nitrogen_dioxide") val no2: Double?
+    @SerializedName("nitrogen_dioxide") val no2: Double?,
+    @SerializedName("alder_pollen") val alder: Double?,
+    @SerializedName("birch_pollen") val birch: Double?,
+    @SerializedName("grass_pollen") val grass: Double?,
+    @SerializedName("mugwort_pollen") val mugwort: Double?,
+    @SerializedName("olive_pollen") val olive: Double?,
+    @SerializedName("ragweed_pollen") val ragweed: Double?
+)
+
+// ── Mare (Open-Meteo Marine, solo località costiere) ─────────────────────────
+
+data class MarineResponse(val current: MarineCurrent?)
+
+data class MarineCurrent(
+    @SerializedName("wave_height") val waveHeight: Double?,
+    @SerializedName("wave_direction") val waveDir: Double?,
+    @SerializedName("wave_period") val wavePeriod: Double?,
+    @SerializedName("sea_surface_temperature") val seaTemp: Double?
 )
 
 /** Dati salvati in locale: usati dall'app (offline) e dai widget. */
@@ -120,6 +146,7 @@ data class Snapshot(
     val place: Place,
     val data: WeatherResponse,
     val air: AirCurrent?,
+    val marine: MarineCurrent?,
     val timestamp: Long
 )
 
@@ -266,3 +293,33 @@ fun summaryText(place: Place, w: WeatherResponse, dayIdx: Int): String {
     }
     return sb.toString().trim()
 }
+
+// ── Nuove utilità (v3) ───────────────────────────────────────────────────────
+
+/** Livello indicativo di pollini in grani/m³. Restituisce (etichetta, frazione 0..1). */
+fun pollenLevel(v: Double?): Pair<String, Float> = when {
+    v == null -> Pair("--", 0f)
+    v < 1.0 -> Pair("Assente", 0.02f)
+    v < 20.0 -> Pair("Basso", 0.25f)
+    v < 80.0 -> Pair("Moderato", 0.5f)
+    v < 200.0 -> Pair("Alto", 0.75f)
+    else -> Pair("Molto alto", 1f)
+}
+
+/** Descrizione breve delle precipitazioni nei prossimi minuti, dal dato a 15 minuti. */
+fun nowcastText(m: Minutely15?): String {
+    if (m == null) return ""
+    val p = m.precipitation ?: return ""
+    val t = m.time ?: return ""
+    if (p.isEmpty()) return ""
+    val first = p.indexOfFirst { (it ?: 0.0) >= 0.1 }
+    val total = p.sumOf { it ?: 0.0 }
+    return when {
+        first < 0 -> "Nessuna pioggia prevista nelle prossime ore."
+        first == 0 -> "Sta piovendo: ${number(total, 1)} mm nei prossimi ${p.size * 15} minuti."
+        else -> "Pioggia in arrivo verso le ${clock(t.getOrNull(first))}: ${number(total, 1)} mm previsti."
+    }
+}
+
+fun waveText(m: MarineCurrent?): String =
+    if (m == null || m.waveHeight == null) "--" else "${number(m.waveHeight, 1)} m"

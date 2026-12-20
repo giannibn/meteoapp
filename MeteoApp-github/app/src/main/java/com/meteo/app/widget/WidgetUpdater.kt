@@ -19,7 +19,11 @@ import com.meteo.app.data.condition
 import com.meteo.app.data.degrees
 import com.meteo.app.data.dowShort
 import com.meteo.app.data.hourOf
+import com.meteo.app.data.compass
 import com.meteo.app.data.nowIndex
+import com.meteo.app.data.nowcastText
+import com.meteo.app.data.number
+import com.meteo.app.ui.WeatherArt
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 
@@ -46,13 +50,19 @@ class NowWidget : BaseWidget()
 class TodayWidget : BaseWidget()
 class WeekWidget : BaseWidget()
 class FullWidget : BaseWidget()
+class DetailWidget : BaseWidget()
+class ChartWidget : BaseWidget()
+class RainWidget : BaseWidget()
 
 object WidgetUpdater {
 
     private val providers: List<Class<out BaseWidget>> = listOf(
         NowWidget::class.java,
+        DetailWidget::class.java,
         TodayWidget::class.java,
         WeekWidget::class.java,
+        ChartWidget::class.java,
+        RainWidget::class.java,
         FullWidget::class.java
     )
 
@@ -112,6 +122,14 @@ object WidgetUpdater {
         if (i != 0) setTextViewText(i, value)
     }
 
+    /** Mette l'icona meteo disegnata in codice dentro un'immagine del widget. */
+    private fun RemoteViews.icon(ctx: Context, name: String, code: Int, isDay: Boolean, dp: Int) {
+        val i = id(ctx, name)
+        if (i == 0) return
+        val px = (dp * ctx.resources.displayMetrics.density).toInt()
+        setImageViewBitmap(i, WeatherArt.bitmap(code, isDay, px))
+    }
+
     private fun RemoteViews.show(ctx: Context, name: String, visible: Boolean) {
         val i = id(ctx, name)
         if (i != 0) setViewVisibility(i, if (visible) View.VISIBLE else View.GONE)
@@ -123,6 +141,7 @@ object WidgetUpdater {
         code in 0..2 -> R.drawable.widget_bg
         code in 95..99 -> R.drawable.widget_bg_storm
         code in 51..67 || code in 80..82 -> R.drawable.widget_bg_rain
+        code in 71..77 || code == 85 || code == 86 -> R.drawable.widget_bg_snow
         else -> R.drawable.widget_bg_cloud
     }
 
@@ -134,13 +153,19 @@ object WidgetUpdater {
             NowWidget::class.java -> 0
             TodayWidget::class.java -> 1
             WeekWidget::class.java -> 2
-            else -> 3
+            FullWidget::class.java -> 3
+            DetailWidget::class.java -> 4
+            RainWidget::class.java -> 5
+            else -> 6 // ChartWidget
         }
         val layout = when (kind) {
             0 -> R.layout.widget_now
             1 -> R.layout.widget_today
             2 -> R.layout.widget_week
-            else -> R.layout.widget_full
+            3 -> R.layout.widget_full
+            4 -> R.layout.widget_detail
+            5 -> R.layout.widget_rain
+            else -> R.layout.widget_chart
         }
         val v = RemoteViews(ctx.packageName, layout)
 
@@ -166,7 +191,7 @@ object WidgetUpdater {
         val showDays = kind == 2 && hDp >= 100
         val showMinMax = kind != 0 && hDp >= 100
 
-        if (kind != 0) {
+        if (kind == 1 || kind == 2 || kind == 3) {
             v.show(ctx, "w_minmax", showMinMax)
             if (kind == 1) {
                 v.show(ctx, "w_hours", showHours)
@@ -189,6 +214,14 @@ object WidgetUpdater {
                 for (k in 0 until 7) v.show(ctx, "dc$k", k < dayCount)
             }
         }
+        if (kind == 4) {
+            v.show(ctx, "w_stats", hDp >= 130)
+            v.show(ctx, "w_minmax", hDp >= 150)
+        }
+        if (kind == 5 || kind == 6) {
+            v.show(ctx, "w_minmax", false)
+            v.show(ctx, "w_chart", hDp >= 80)
+        }
 
         if (snap == null) {
             v.put(ctx, "w_city", "Scegli la località")
@@ -200,11 +233,12 @@ object WidgetUpdater {
         val c = w.current
         val d = w.daily
         val h = w.hourly
-        val cond = condition(c.weatherCode, c.isDay == 1)
+        val isDay = c.isDay == 1
+        val cond = condition(c.weatherCode, isDay)
 
-        v.setInt(R.id.w_root, "setBackgroundResource", backgroundFor(c.weatherCode, c.isDay == 1))
+        v.setInt(R.id.w_root, "setBackgroundResource", backgroundFor(c.weatherCode, isDay))
         v.put(ctx, "w_city", snap.place.name)
-        v.put(ctx, "w_icon", cond.emoji)
+        v.icon(ctx, "w_icon", c.weatherCode, isDay, 46)
         v.put(ctx, "w_temp", degrees(c.temperature))
         v.put(ctx, "w_cond", cond.label)
         v.put(ctx, "w_minmax", "Min ${degrees(d.min(0))}  ·  Max ${degrees(d.max(0))}")
@@ -216,9 +250,8 @@ object WidgetUpdater {
             for (k in 0 until hourCount) {
                 val i = now + step * (k + 1)
                 if (i >= h.time.size) break
-                val hc = condition(h.code(i), h.day(i))
                 v.put(ctx, "h${k}_time", "${hourOf(h.time[i])}h")
-                v.put(ctx, "h${k}_icon", hc.emoji)
+                v.icon(ctx, "h${k}_icon", h.code(i), h.day(i), 28)
                 v.put(ctx, "h${k}_temp", degrees(h.temp(i)))
             }
         }
@@ -228,7 +261,7 @@ object WidgetUpdater {
             for (k in 0 until 7) {
                 if (k >= d.time.size) break
                 v.put(ctx, "d${k}_name", if (k == 0) "Oggi" else dowShort(d.time[k]))
-                v.put(ctx, "d${k}_icon", condition(d.code(k)).emoji)
+                v.icon(ctx, "d${k}_icon", d.code(k), true, 26)
                 v.put(ctx, "d${k}_max", degrees(d.max(k)))
                 v.put(ctx, "d${k}_min", degrees(d.min(k)))
             }
@@ -240,11 +273,39 @@ object WidgetUpdater {
                 if (k >= d.time.size) break
                 val dc = condition(d.code(k))
                 v.put(ctx, "r${k}_name", if (k == 0) "Oggi" else if (k == 1) "Domani" else dowShort(d.time[k]))
-                v.put(ctx, "r${k}_icon", dc.emoji)
+                v.icon(ctx, "r${k}_icon", d.code(k), true, 26)
                 v.put(ctx, "r${k}_cond", dc.label)
                 v.put(ctx, "r${k}_min", degrees(d.min(k)))
                 v.put(ctx, "r${k}_max", degrees(d.max(k)))
                 v.put(ctx, "r${k}_rain", d.prob(k)?.let { "$it%" } ?: "")
+            }
+        }
+
+        // Dettagli: quattro dati in riquadri
+        if (kind == 4) {
+            v.put(ctx, "st0_v", "${c.humidity}%")
+            v.put(ctx, "st0_l", "Umidità")
+            v.put(ctx, "st1_v", "${number(c.windSpeed)} km/h")
+            v.put(ctx, "st1_l", "Vento ${compass(c.windDirection)} · ${number(c.windSpeed / 3.6, 1)} m/s")
+            v.put(ctx, "st2_v", "${d.prob(0) ?: 0}%")
+            v.put(ctx, "st2_l", "Pioggia oggi")
+            v.put(ctx, "st3_v", number(d.uv(0), 1))
+            v.put(ctx, "st3_l", "Indice UV")
+        }
+
+        // Grafici disegnati in un'immagine
+        if (kind == 5 || kind == 6) {
+            val dens = ctx.resources.displayMetrics.density
+            val wPx = ((wDp - 24) * dens).toInt().coerceIn(200, 900)
+            val chartDp = (hDp - 24 - (if (kind == 5) 78 else 52)).coerceAtLeast(50)
+            val hPx = (chartDp * dens).toInt().coerceIn(100, 600)
+            val i = id(ctx, "w_chart")
+            if (kind == 5) {
+                val note = nowcastText(w.minutely)
+                v.put(ctx, "w_note", if (note.isEmpty()) "Pioggia prevista nelle prossime ore" else note)
+                if (i != 0) v.setImageViewBitmap(i, WidgetCharts.rain(snap, wPx, hPx, dens))
+            } else {
+                if (i != 0) v.setImageViewBitmap(i, WidgetCharts.temp24(snap, wPx, hPx, dens))
             }
         }
         return v

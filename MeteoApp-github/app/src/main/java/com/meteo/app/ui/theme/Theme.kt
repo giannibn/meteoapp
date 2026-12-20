@@ -1,36 +1,44 @@
 package com.meteo.app.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 object MeteoColors {
-    val Blue = Color(0xFF0B4F9E)        // barra e intestazioni di sezione
-    val BlueDark = Color(0xFF083A78)    // barra delle schede
-    val BlueLight = Color(0xFF2A7BD1)   // sfumatura dell'intestazione meteo
-    val Bg = Color(0xFFE8F0F9)          // sfondo pagina
-    val Card = Color(0xFFFFFFFF)
-    val Ink = Color(0xFF1B2733)
-    val Muted = Color(0xFF5B6B7B)
-    val Line = Color(0xFFD5E2F0)
-    val Accent = Color(0xFFF5A300)      // sottolineature e ora corrente
-    val AccentSoft = Color(0xFFFFF3D6)
-    val Max = Color(0xFFE8590C)         // temperatura massima
-    val Min = Color(0xFF1C7ED6)         // temperatura minima
-    val Rain = Color(0xFF1C7ED6)
+    val Blue = Color(0xFF0B4F9E)        // barra delle Impostazioni
+    val BlueDark = Color(0xFF072F63)
+    val BlueLight = Color(0xFF2A7BD1)
+    val Bright = Color(0xFF3D9BFF)      // evidenze su sfondo scuro
+    val Bg = Color(0xFF0A3566)          // sfondo delle Impostazioni
+    val Card = Color(0xCC0C2A55)        // schede scure semitrasparenti
+    val Ink = Color(0xFFFFFFFF)
+    val Muted = Color(0xFFB4C9E6)
+    val Line = Color(0x33FFFFFF)
+    val Accent = Color(0xFFF5A300)
+    val AccentSoft = Color(0x33F5A300)
+    val Max = Color(0xFFFF9955)         // temperatura massima
+    val Min = Color(0xFF8CC4FF)         // temperatura minima
+    val Rain = Color(0xFF8CC4FF)
+    val Good = Color(0xFF51CF66)
+    val Warn = Color(0xFFFFA94D)
+    val Bad = Color(0xFFFF6B6B)
 }
 
-private val Scheme = lightColorScheme(
-    primary = MeteoColors.Blue,
+private val Scheme = darkColorScheme(
+    primary = MeteoColors.Bright,
     onPrimary = Color.White,
     background = MeteoColors.Bg,
-    onBackground = MeteoColors.Ink,
-    surface = MeteoColors.Card,
-    onSurface = MeteoColors.Ink
+    onBackground = Color.White,
+    surface = Color(0xFF0C2A55),
+    onSurface = Color.White
 )
 
 @Composable
 fun MeteoAppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Scheme, content = content)
+    MaterialTheme(colorScheme = Scheme) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) { content() }
+    }
 }

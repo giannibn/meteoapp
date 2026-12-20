@@ -3,6 +3,7 @@ package com.meteo.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.meteo.app.alerts.AlertWorker
 import com.meteo.app.data.ApiClient
 import com.meteo.app.data.GeoResult
 import com.meteo.app.data.Place
@@ -33,6 +34,15 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     private val _defaultPlace = MutableStateFlow(Prefs.place(app))
     val defaultPlace: StateFlow<Place?> = _defaultPlace.asStateFlow()
 
+    private val _favorites = MutableStateFlow(Prefs.favorites(app))
+    val favorites: StateFlow<List<Place>> = _favorites.asStateFlow()
+
+    private val _background = MutableStateFlow(Prefs.background(app))
+    val background: StateFlow<Int> = _background.asStateFlow()
+
+    private val _alerts = MutableStateFlow(Prefs.alertsOn(app))
+    val alerts: StateFlow<Boolean> = _alerts.asStateFlow()
+
     private val _hourStep = MutableStateFlow(Prefs.hourStep(app))
     val hourStep: StateFlow<Int> = _hourStep.asStateFlow()
 
@@ -51,7 +61,9 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (started) return
         started = true
+        if (_alerts.value) AlertWorker.schedule(ctx)
         val place = _defaultPlace.value
+        if (place != null && _favorites.value.none { same(it, place) }) addFavorite(place)
         if (place == null) {
             _screen.value = Screen.SETTINGS
         } else {
@@ -131,10 +143,39 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     /** La città scelta diventa la località predefinita (app e widget). */
     fun setDefaultPlace(place: Place) {
         Prefs.savePlace(ctx, place)
+        addFavorite(place)
         _defaultPlace.value = place
         _suggestions.value = emptyList()
         _screen.value = Screen.HOME
         load(place, showLoading = true)
+    }
+
+    private fun same(a: Place, b: Place): Boolean =
+        a.name == b.name && Math.abs(a.lat - b.lat) < 0.01 && Math.abs(a.lon - b.lon) < 0.01
+
+    /** Aggiunge la località ai preferiti (in cima, senza doppioni, massimo 8). */
+    private fun addFavorite(place: Place) {
+        val list = (listOf(place) + _favorites.value.filter { !same(it, place) }).take(8)
+        _favorites.value = list
+        Prefs.saveFavorites(ctx, list)
+    }
+
+    fun removeFavorite(place: Place) {
+        val list = _favorites.value.filter { !same(it, place) }
+        _favorites.value = list
+        Prefs.saveFavorites(ctx, list)
+    }
+
+    fun setBackground(v: Int) {
+        Prefs.setBackground(ctx, v)
+        _background.value = if (v == 1) 1 else 0
+    }
+
+    /** Attiva o disattiva le notifiche di avviso meteo. */
+    fun setAlerts(on: Boolean) {
+        Prefs.setAlerts(ctx, on)
+        _alerts.value = on
+        if (on) AlertWorker.schedule(ctx) else AlertWorker.cancel(ctx)
     }
 
     fun setHourStep(step: Int) {

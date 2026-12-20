@@ -1,6 +1,11 @@
 package com.meteo.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -23,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +45,10 @@ fun SettingsScreen(vm: WeatherViewModel) {
 
     val place by vm.defaultPlace.collectAsState()
     val hs by vm.hourStep.collectAsState()
+    val favorites by vm.favorites.collectAsState()
+    val alertsOn by vm.alerts.collectAsState()
+    val bgMode by vm.background.collectAsState()
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> vm.setAlerts(ok) }
     val suggestions by vm.suggestions.collectAsState()
     val searching by vm.searching.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -114,6 +124,80 @@ fun SettingsScreen(vm: WeatherViewModel) {
                 }
             }
 
+            Panel("Località preferite") {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    if (favorites.isEmpty()) {
+                        Text("Le città che scegli compaiono qui, per cambiare località con un tocco.",
+                            color = MeteoColors.Muted, fontSize = 12.sp)
+                    }
+                    favorites.forEach { f ->
+                        val isCurrent = place?.name == f.name
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                Modifier.weight(1f).clickable { vm.setDefaultPlace(f) }.padding(vertical = 6.dp)
+                            ) {
+                                Text(
+                                    (if (isCurrent) "★ " else "") + f.name,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 15.sp
+                                )
+                                Text(f.sub, color = MeteoColors.Muted, fontSize = 12.sp)
+                            }
+                            Text(
+                                "✕",
+                                Modifier.clickable { vm.removeFavorite(f) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                                color = MeteoColors.Muted,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Spacer(Modifier.fillMaxWidth().height(1.dp).background(MeteoColors.Line))
+                    }
+                }
+            }
+
+            Panel("Sfondo") {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Chip("Animato", bgMode == 0) { vm.setBackground(0) }
+                    Chip("Neutro", bgMode == 1) { vm.setBackground(1) }
+                }
+                Text(
+                    "Animato: colori e nuvole che seguono le previsioni. Neutro: blu fisso.",
+                    Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    color = MeteoColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
+
+            Panel("Avvisi") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notifiche di avviso meteo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Ogni ora circa controlla le prossime 6 ore e ti avvisa per temporali, pioggia intensa, neve, vento forte, gelo e caldo intenso.",
+                            color = MeteoColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = alertsOn,
+                        onCheckedChange = { on ->
+                            if (!on) vm.setAlerts(false)
+                            else if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else vm.setAlerts(true)
+                        }
+                    )
+                }
+                Text(
+                    "Sono avvisi calcolati dalle previsioni, non allerte ufficiali.",
+                    Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    color = MeteoColors.Muted,
+                    fontSize = 11.sp
+                )
+            }
+
             Panel("Previsioni orarie") {
                 StepChips(hs) { vm.setHourStep(it) }
                 Text(
@@ -128,7 +212,7 @@ fun SettingsScreen(vm: WeatherViewModel) {
                 Column(Modifier.padding(12.dp)) {
                     Text(
                         "Tieni premuto sulla schermata Home, scegli Widget e cerca «MeteoApp». " +
-                            "Sono disponibili: Ora (piccolo), Oggi con prossime ore, Settimana e Completo. " +
+                            "Sono disponibili: Ora, Dettagli, Oggi, Grafico 24 ore, Pioggia, Settimana e Completo. " +
                             "Mostrano la località predefinita e si aggiornano ogni 30 minuti circa. " +
                             "Per cambiare dimensione tieni premuto sul widget e trascina i bordi: più spazio, più ore e giorni.",
                         fontSize = 13.sp,
@@ -144,7 +228,8 @@ fun SettingsScreen(vm: WeatherViewModel) {
                     "MeteoApp $version · software libero (licenza MIT)\n" +
                         "Previsioni: Open-Meteo.com (CC BY 4.0)\n" +
                         "Qualità dell'aria: CAMS / Copernicus tramite Open-Meteo\n" +
-                        "Radar: RainViewer · Mappa vento: Windy",
+                        "Pollini e mare: CAMS e Open-Meteo Marine\n" +
+                        "Mappe radar e vento: Windy · RainViewer",
                     Modifier.padding(12.dp),
                     color = MeteoColors.Muted,
                     fontSize = 12.sp,

@@ -11,8 +11,8 @@ android {
         applicationId = "com.meteo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2"
+        versionCode = 7
+        versionName = "3.1"
     }
 
     // Chiave di firma fissa (inclusa nel progetto): gli aggiornamenti si installano
@@ -47,6 +47,7 @@ android {
 // Tutte le librerie sono open source (Apache License 2.0).
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
     implementation("androidx.activity:activity-compose:1.9.0")

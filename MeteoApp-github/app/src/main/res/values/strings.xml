@@ -2,11 +2,17 @@
 <resources>
     <string name="app_name">MeteoApp</string>
     <string name="widget_now">Meteo · Ora</string>
+    <string name="widget_detail">Meteo · Dettagli</string>
     <string name="widget_today">Meteo · Oggi</string>
     <string name="widget_week">Meteo · Settimana</string>
+    <string name="widget_chart">Meteo · Grafico 24 ore</string>
+    <string name="widget_rain">Meteo · Pioggia</string>
     <string name="widget_full">Meteo · Completo</string>
     <string name="widget_now_desc">Temperatura e condizioni attuali (piccolo)</string>
-    <string name="widget_today_desc">Condizioni attuali, minima e massima, prossime 6 ore</string>
+    <string name="widget_detail_desc">Temperatura, umidità, vento, pioggia e UV</string>
+    <string name="widget_today_desc">Condizioni attuali, minima e massima, prossime ore</string>
     <string name="widget_week_desc">Previsioni dei prossimi 7 giorni</string>
+    <string name="widget_chart_desc">Curva delle temperature delle prossime 24 ore</string>
+    <string name="widget_rain_desc">Pioggia dei prossimi minuti o delle prossime ore</string>
     <string name="widget_full_desc">Oggi, prossime ore e prossimi 5 giorni</string>
 </resources>
